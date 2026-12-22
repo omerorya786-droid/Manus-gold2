@@ -1,0 +1,11 @@
+const VERSION='gold-ledger-v31-ui6';
+const CACHE_STATIC=`${VERSION}-static`;
+const CACHE_RUNTIME=`${VERSION}-runtime`;
+const STATIC_ASSETS=['./index.html','./manifest.json','./service-worker.js','./manus-routes.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
+const EXTERNAL_API_HOSTS=['api.gold-api.com','open.er-api.com'];
+self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE_STATIC).then(cache=>cache.addAll(STATIC_ASSETS.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>!key.startsWith(VERSION)).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});
+function isApi(url){return EXTERNAL_API_HOSTS.includes(url.hostname)}
+self.addEventListener('fetch',event=>{const req=event.request,url=new URL(req.url);if(req.method!=='GET')return;if(isApi(url)){event.respondWith(fetch(req,{cache:'no-store'}).catch(()=>new Response(JSON.stringify({offline:true,message:'API unavailable offline'}),{status:503,headers:{'Content-Type':'application/json'}})));return}if(req.mode==='navigate'){event.respondWith(fetch(req).then(response=>{if(response.ok){const copy=response.clone();caches.open(CACHE_STATIC).then(c=>c.put("./index.html",copy))}return response}).catch(()=>caches.match('./index.html')));return}if(url.origin===location.origin){event.respondWith(fetch(req,{cache:"no-cache"}).then(response=>{if(response.ok){const copy=response.clone();caches.open(CACHE_STATIC).then(c=>c.put(req,copy))}return response}).catch(()=>caches.match(req,{ignoreSearch:true})));return}event.respondWith(fetch(req).catch(()=>caches.match(req))) });
+self.addEventListener('message',event=>{if(event.data==='SKIP_WAITING'||event.data?.type==='SKIP_WAITING')self.skipWaiting();if(event.data==='CLEAR_CACHE'||event.data?.type==='CLEAR_CACHE')event.waitUntil(caches.keys().then(keys=>Promise.all(keys.map(key=>caches.delete(key)))));if(event.data==='GET_VERSION')event.ports?.[0]?.postMessage(VERSION)});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>list.length?list[0].focus():clients.openWindow('./index.html')))});
